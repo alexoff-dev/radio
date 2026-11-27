@@ -214,7 +214,7 @@ function stationLI(st, showCountry) {
 
 function bindList(ul, stations) {
   ul.addEventListener('click', e => {
-    const li = e.target.closest('.station'); if (!li) return;
+    const li = e.target.closest('.station'); if (!li || e.target.closest('.grip')) return;
     const st = stations.find(s => s.stationuuid === li.dataset.id); if (!st) return;
     if (e.target.closest('.fav')) { toggleFav(st); return; }
     state.queue = stations;
@@ -410,10 +410,53 @@ function favoritesView() {
     view.innerHTML = `<div class="empty">No favorites yet.<p class="hint">Tap the heart next to a station to keep it here.</p></div>`;
     return;
   }
-  view.innerHTML = `<ul class="list" id="favs" style="margin-top:6px"></ul><p class="hint">Favorites are saved on this device.</p>`;
+  view.innerHTML = `<ul class="list" id="favs" style="margin-top:6px"></ul><p class="hint">Drag ☰ to change the order. Favorites are saved on this device.</p>`;
   const ul = $('#favs'); const list = [...state.favorites];
-  ul.innerHTML = list.map(s => stationLI(s, true)).join('');
+  ul.innerHTML = list.map(s => stationLI(s, true).replace('<li class="station', '<li class="station sortable').replace(/(<div class="(?:logo)"|<img class="logo")/, `<span class="grip" aria-label="Drag to reorder">${GRIP}</span>$1`)).join('');
   bindList(ul, list);
+  makeSortable(ul, ids => {
+    const byId = new Map(state.favorites.map(f => [f.stationuuid, f]));
+    state.favorites = ids.map(id => byId.get(id)).filter(Boolean);
+    list.splice(0, list.length, ...state.favorites);
+    store.set('favorites', state.favorites);
+  });
+}
+
+const GRIP = '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+
+/* Touch-friendly drag to reorder, driven by the grip handle (works with iPhone touch and a mouse). */
+function makeSortable(ul, onDone) {
+  let drag = null;
+  ul.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.grip'); if (!grip) return;
+    const li = grip.closest('li'); e.preventDefault();
+    const rect = li.getBoundingClientRect();
+    drag = { li, pid: e.pointerId, startY: e.clientY, offset: 0, h: rect.height };
+    grip.setPointerCapture(e.pointerId);
+    li.classList.add('dragging');
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
+  ul.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    e.preventDefault();
+    let dy = e.clientY - drag.startY;
+    // Swap with neighbours once the row passes half of their height.
+    const prev = drag.li.previousElementSibling, next = drag.li.nextElementSibling;
+    if (next && dy > drag.h / 2) { next.after(drag.li); drag.startY += next.offsetHeight; dy = e.clientY - drag.startY; }
+    else if (prev && dy < -drag.h / 2) { prev.before(drag.li); drag.startY -= prev.offsetHeight; dy = e.clientY - drag.startY; }
+    drag.li.style.transform = `translateY(${dy}px)`;
+    // Auto-scroll near the screen edges.
+    const edge = 70;
+    if (e.clientY < edge) window.scrollBy(0, -8); else if (e.clientY > innerHeight - edge - 120) window.scrollBy(0, 8);
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.li.classList.remove('dragging'); drag.li.style.transform = '';
+    drag = null;
+    onDone([...ul.querySelectorAll('li')].map(li => li.dataset.id));
+  };
+  ul.addEventListener('pointerup', end);
+  ul.addEventListener('pointercancel', end);
 }
 
 /* ---------- Router ---------- */

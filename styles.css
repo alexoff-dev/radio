@@ -260,3 +260,10 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; bord
 .np-act.on { color: var(--accent); }
 .np-act[hidden] { display: none; }
 body.np-open { overflow: hidden; }
+
+/* Reorder favorites */
+.list:has(.sortable) { overflow: visible; }
+.grip { display: grid; place-items: center; width: 28px; height: 44px; margin: 0 -4px 0 -6px; color: var(--muted); touch-action: none; cursor: grab; flex: none; }
+.grip svg { width: 20px; height: 20px; }
+.station.dragging { position: relative; z-index: 5; background: var(--surface); box-shadow: var(--shadow); border-radius: 12px; transition: none; cursor: grabbing; }
+.station.sortable { transition: transform .15s; }
