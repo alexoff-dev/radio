@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Radio</title>
+  <meta name="description" content="Internet radio from Bulgaria and the world">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Radio">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn back" id="backBtn" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h1 id="title">Radio</h1>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <section class="player" id="player" hidden>
+    <button class="pinfo-btn" id="pOpen" aria-label="Open player"><img class="art" id="pArt" alt="">
+    <div class="pinfo">
+      <div class="pname" id="pName"></div>
+      <div class="pstatus" id="pStatus"></div>
+    </div></button>
+    <button class="icon-btn" id="pFav" aria-label="Favorite">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3.3 5 6.8 5c2 0 3.5 1.1 5.2 3 1.7-1.9 3.2-3 5.2-3 3.5 0 5.6 3.6 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg>
+    </button>
+    <button class="play-btn" id="pToggle" aria-label="Play">
+      <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/></svg>
+      <span class="spinner"></span>
+    </button>
+  </section>
+
+
+  <section class="np" id="np" aria-hidden="true" aria-label="Now playing">
+    <div class="np-bg" id="npBg"></div>
+    <div class="np-inner">
+      <button class="np-close" id="npClose" aria-label="Close player"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="np-art-wrap"><div class="np-art" id="npArt"></div></div>
+      <div class="np-title">
+        <div>
+          <div class="np-name" id="npName"></div>
+          <div class="np-sub" id="npSub"></div>
+        </div>
+        <button class="icon-btn" id="npFav" aria-label="Favorite"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3.3 5 6.8 5c2 0 3.5 1.1 5.2 3 1.7-1.9 3.2-3 5.2-3 3.5 0 5.6 3.6 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg></button>
+      </div>
+      <div class="np-live"><span class="dot"></span><span id="npStatus">Live</span></div>
+      <div class="np-controls">
+        <button class="icon-btn big" id="npPrev" aria-label="Previous station"><svg viewBox="0 0 24 24"><path d="M19 5v14L8 12zM5 5v14"/></svg></button>
+        <button class="play-btn huge" id="npToggle" aria-label="Play">
+          <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/></svg>
+          <span class="spinner"></span>
+        </button>
+        <button class="icon-btn big" id="npNext" aria-label="Next station"><svg viewBox="0 0 24 24"><path d="M5 5v14l11-7zM19 5v14"/></svg></button>
+      </div>
+      <div class="np-volume" id="npVolRow">
+        <button class="icon-btn" id="npMute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w1" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+        <input type="range" id="npVol" min="0" max="100" step="1" aria-label="Volume">
+        <span class="np-volnum" id="npVolNum"></span>
+      </div>
+      <p class="np-volnote" id="npVolNote" hidden>iPhone controls volume with its side buttons and Control Center. Safari doesn't let web pages change it.</p>
+      <div class="np-actions">
+        <button class="np-act" id="pSleep"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="pSleepLabel">Sleep timer</span></button>
+        <a class="np-act" id="npHome" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Website</span></a>
+        <button class="np-act" id="npShare"><svg viewBox="0 0 24 24"><path d="M12 3v13M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>Share</span></button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <a href="#/home" data-tab="home">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span id="homeTabLabel">Bulgaria</span>
+    </a>
+    <a href="#/browse" data-tab="browse">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+      <span>Browse</span>
+    </a>
+    <a href="#/search" data-tab="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <span>Search</span>
+    </a>
+    <a href="#/favorites" data-tab="favorites">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3.3 5 6.8 5c2 0 3.5 1.1 5.2 3 1.7-1.9 3.2-3 5.2-3 3.5 0 5.6 3.6 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg>
+      <span>Favorites</span>
+    </a>
+  </nav>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label class="row">
+        <span>
+          <strong>Only stations that work on iPhone</strong>
+          <small>Hides stations that stream over plain http. Those are blocked when the app is opened from an https link.</small>
+        </span>
+        <input type="checkbox" id="httpsOnly">
+      </label>
+      <label class="row">
+        <span><strong>Home country</strong><small>Shown first, on the home tab.</small></span>
+        <select id="homeCountry"></select>
+      </label>
+      <p class="about">Station data from the free <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a> community directory.</p>
+      <button class="primary" value="close">Done</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <audio id="audio" preload="none" playsinline></audio>
+  <script src="app.js"></script>
+</body>
+</html>
