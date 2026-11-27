@@ -12,3 +12,6 @@ A mobile-first internet radio web app. Bulgaria is the home country; browse ever
 - Favorites, recent stations and settings are stored on each device.
 
 Run locally: `python3 -m http.server` and open http://localhost:8000.
+
+## Releasing
+Bump `?v=` on app.js/styles.css in index.html and sw.js, and `VERSION` in sw.js, so phones pick up the change right away.
