@@ -82,11 +82,38 @@ function dedupe(list, seen = new Set()) {
   return out;
 }
 
+// Stations the directory lists only with an http stream, though the broadcaster also offers https.
+const URL_FIXES = [
+  [/^http:\/\/stream-bg-01\.radiotangra\.com(:8000)?\/Tangra-high(\.aac)?$/i, 'https://restreamer.radiotangra.com/Tangra-high'],
+];
+const EXTRA_STATIONS = [{
+  stationuuid: '9618ac6b-0601-11e8-ae97-52543be04c81', name: 'Tangra Mega Rock',
+  url: 'https://restreamer.radiotangra.com/Tangra-high', url_resolved: 'https://restreamer.radiotangra.com/Tangra-high',
+  favicon: 'https://radiotangra.com/wp-content/uploads/2023/02/Vector-Smart-Object.svg', homepage: 'https://radiotangra.com/',
+  tags: 'rock,hard rock,heavy metal,metal', country: 'Bulgaria', countrycode: 'BG', codec: 'MP3', bitrate: 192, hls: 0,
+}];
+function fixUrls(st) {
+  for (const [re, to] of URL_FIXES) {
+    if (re.test(st.url_resolved || '')) st.url_resolved = to;
+    if (re.test(st.url || '')) st.url = to;
+  }
+  return st;
+}
+function extrasFor(params) {
+  const tag = (params.tag || '').toLowerCase(), name = (params.name || '').toLowerCase();
+  if (!params.countrycode && !name) return [];
+  return EXTRA_STATIONS.filter(st =>
+    (!params.countrycode || params.countrycode === st.countrycode) &&
+    (!tag || st.tags.split(',').some(t => params.tagExact ? t === tag : t.includes(tag))) &&
+    (!name || st.name.toLowerCase().includes(name)));
+}
+
 async function searchStations(params, offset = 0, limit = PAGE) {
   const p = { hidebroken: 'true', order: 'votes', reverse: 'true', limit, offset, ...params };
   if (state.httpsOnly) p.is_https = 'true';
-  let list = await api('stations/search', p);
+  let list = (await api('stations/search', p)).map(fixUrls);
   const raw = list.length;
+  if (offset === 0) list = [...extrasFor(params), ...list];
   if (state.httpsOnly) list = list.filter(isHttps);
   return { list, raw };
 }
@@ -446,6 +473,7 @@ async function attachSource(st) {
 }
 
 async function play(st) {
+  fixUrls(st);
   state.current = st; wantPlaying = true; retried = false;
   addRecent(st);
   setStatus('Connecting…'); setPState('loading');
