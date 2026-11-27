@@ -267,6 +267,8 @@ function countryView(cc, isHome) {
   // Genre chips for this country, computed from a broad sample of its stations.
   cached('ctags.' + cc + (state.httpsOnly ? '.s' : ''), async () => topTags((await searchStations({ countrycode: cc }, 0, 300)).list), 24 * 3600e3)
     .then(tags => {
+      // Home screen: Jazz pinned up front, Folk left out (Aleksandar's preference).
+      if (isHome) tags = ['jazz', ...tags.filter(t => t !== 'jazz' && t !== 'folk')];
       const chips = $('#chips'); if (!chips) return;
       chips.insertAdjacentHTML('beforeend', tags.map(t => `<button class="chip" data-tag="${esc(t)}">${esc(cap(t))}</button>`).join(''));
       chips.addEventListener('click', e => {
