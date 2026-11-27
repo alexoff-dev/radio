@@ -309,7 +309,7 @@ function countryView(cc, isHome) {
   cached('ctags.' + cc + (state.httpsOnly ? '.s' : ''), async () => topTags((await searchStations({ countrycode: cc }, 0, 300)).list), 24 * 3600e3)
     .then(tags => {
       // Home screen: Jazz pinned up front, Folk left out (Aleksandar's preference).
-      if (isHome) tags = ['jazz', ...tags.filter(t => t !== 'jazz' && t !== 'folk')];
+      if (isHome) tags = ['jazz', 'smooth jazz', ...tags.filter(t => !['jazz', 'smooth jazz', 'folk'].includes(t))];
       const chips = $('#chips'); if (!chips) return;
       chips.insertAdjacentHTML('beforeend', tags.map(t => `<button class="chip" data-tag="${esc(t)}">${esc(cap(t))}</button>`).join(''));
     }).catch(() => {});
@@ -324,7 +324,9 @@ function countryView(cc, isHome) {
     else if (b.dataset.tag) { params.tag = b.dataset.tag; params.tagExact = 'true'; }
     // Jazz: also catch "smooth jazz" etc. and stations with Jazz in the name but no tag.
     if (b.dataset.tag === 'jazz') params = [{ countrycode: cc, tag: 'jazz' }, { countrycode: cc, name: 'jazz' }];
-    section = stationSection(box, { params });
+    // Smooth Jazz: the few local stations first, then the best ones worldwide.
+    if (b.dataset.tag === 'smooth jazz') params = [{ countrycode: cc, tag: 'smooth jazz' }, { tag: 'smooth jazz', tagExact: 'true' }];
+    section = stationSection(box, { params, showCountry: b.dataset.tag === 'smooth jazz' });
   });
 }
 
