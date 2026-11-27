@@ -216,7 +216,9 @@ function stationSection(container, { params, showCountry = false, emptyText = 'N
   async function load() {
     more.disabled = true; more.textContent = 'Loading…';
     try {
-      const { list, raw } = await searchStations(params, offset);
+      const sets = Array.isArray(params) ? params : [params];
+      const parts = await Promise.all(sets.map(p => searchStations(p, offset)));
+      const list = parts.flatMap(x => x.list), raw = Math.max(...parts.map(x => x.raw));
       if (myToken !== token) return;
       offset += PAGE;
       const fresh = dedupe(list, seen);
@@ -275,7 +277,9 @@ function countryView(cc, isHome) {
         const b = e.target.closest('.chip'); if (!b) return;
         chips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
         section.cancel();
-        const params = { countrycode: cc }; if (b.dataset.tag) { params.tag = b.dataset.tag; params.tagExact = 'true'; }
+        let params = { countrycode: cc }; if (b.dataset.tag) { params.tag = b.dataset.tag; params.tagExact = 'true'; }
+        // Jazz: also catch "smooth jazz" etc. and stations with Jazz in the name but no tag.
+        if (b.dataset.tag === 'jazz') params = [{ countrycode: cc, tag: 'jazz' }, { countrycode: cc, name: 'jazz' }];
         section = stationSection(box, { params });
       });
     }).catch(() => {});
