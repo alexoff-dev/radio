@@ -26,7 +26,16 @@ const state = {
   current: null,
   queue: [],
   sleepAt: 0,
+  dataSaver: store.get('dataSaver', false),
+  dead: store.get('dead', {}),
+  alarm: store.get('alarm', null),
 };
+const isDead = id => { const t = state.dead[id]; return !!t && Date.now() - t < 6 * 3600e3; };
+function markDead(id, dead) {
+  if (!id) return;
+  if (dead) state.dead[id] = Date.now(); else if (state.dead[id]) delete state.dead[id]; else return;
+  store.set('dead', state.dead);
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view');
@@ -111,6 +120,7 @@ function extrasFor(params) {
 async function searchStations(params, offset = 0, limit = PAGE) {
   const p = { hidebroken: 'true', order: 'votes', reverse: 'true', limit, offset, ...params };
   if (state.httpsOnly) p.is_https = 'true';
+  if (state.dataSaver) p.bitrateMax = '96';
   let list = (await api('stations/search', p)).map(fixUrls);
   const raw = list.length;
   if (offset === 0) list = [...extrasFor(params), ...list];
@@ -198,13 +208,14 @@ function stationMeta(st, showCountry) {
   if (st.bitrate) parts.push(st.bitrate + ' kbps');
   let html = esc(parts.join(' · ') || st.codec || '');
   if (!isHttps(st)) html = '<span class="warn">http</span> · ' + html;
+  if (isDead(st.stationuuid)) html = '<span class="warn">offline</span> · ' + html;
   return html;
 }
 
 function stationLI(st, showCountry) {
   const cur = state.current && state.current.stationuuid === st.stationuuid;
   const playing = cur && !audio.paused;
-  return `<li class="station${cur ? ' current' : ''}${playing ? ' is-playing' : ''}" data-id="${esc(st.stationuuid)}">
+  return `<li class="station${cur ? ' current' : ''}${playing ? ' is-playing' : ''}${isDead(st.stationuuid) ? ' dead' : ''}" data-id="${esc(st.stationuuid)}">
     ${logoHTML(st)}
     <div class="sinfo"><div class="sname">${esc(st.name)}</div><div class="smeta">${stationMeta(st, showCountry)}</div></div>
     <span class="eq"><i></i><i></i><i></i><i></i></span>
@@ -227,6 +238,7 @@ function refreshListMarks() {
     const cur = state.current && li.dataset.id === state.current.stationuuid;
     li.classList.toggle('current', !!cur);
     li.classList.toggle('is-playing', !!cur && !audio.paused);
+    li.classList.toggle('dead', isDead(li.dataset.id));
     li.querySelector('.fav')?.classList.toggle('fav-on', isFav(li.dataset.id));
   });
 }
@@ -284,7 +296,7 @@ function countryView(cc, isHome) {
   view.innerHTML = `
     ${isHome && state.recent.length ? `<h2 class="section">Recently played</h2><ul class="list" id="recent"></ul>` : ''}
     <h2 class="section">${isHome ? 'Stations' : 'Popular stations'}</h2>
-    <div class="chips" id="chips"><button class="chip on" data-tag="">All</button></div>
+    <div class="chips" id="chips"><button class="chip on" data-tag="">All</button><button class="chip special" data-special="trending">🔥 Trending</button><button class="chip special" data-special="random">🎲 Random</button></div>
     <div id="stations" style="margin-top:8px"></div>`;
   if (isHome && state.recent.length) {
     const rec = state.recent.slice(0, 4);
@@ -300,16 +312,32 @@ function countryView(cc, isHome) {
       if (isHome) tags = ['jazz', ...tags.filter(t => t !== 'jazz' && t !== 'folk')];
       const chips = $('#chips'); if (!chips) return;
       chips.insertAdjacentHTML('beforeend', tags.map(t => `<button class="chip" data-tag="${esc(t)}">${esc(cap(t))}</button>`).join(''));
-      chips.addEventListener('click', e => {
-        const b = e.target.closest('.chip'); if (!b) return;
-        chips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
-        section.cancel();
-        let params = { countrycode: cc }; if (b.dataset.tag) { params.tag = b.dataset.tag; params.tagExact = 'true'; }
-        // Jazz: also catch "smooth jazz" etc. and stations with Jazz in the name but no tag.
-        if (b.dataset.tag === 'jazz') params = [{ countrycode: cc, tag: 'jazz' }, { countrycode: cc, name: 'jazz' }];
-        section = stationSection(box, { params });
-      });
     }).catch(() => {});
+  $('#chips').addEventListener('click', e => {
+    const chips = $('#chips');
+    const b = e.target.closest('.chip'); if (!b) return;
+    if (b.dataset.special === 'random') { randomStation(cc); return; }
+    chips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
+    section.cancel();
+    let params = { countrycode: cc };
+    if (b.dataset.special === 'trending') params.order = 'clicktrend';
+    else if (b.dataset.tag) { params.tag = b.dataset.tag; params.tagExact = 'true'; }
+    // Jazz: also catch "smooth jazz" etc. and stations with Jazz in the name but no tag.
+    if (b.dataset.tag === 'jazz') params = [{ countrycode: cc, tag: 'jazz' }, { countrycode: cc, name: 'jazz' }];
+    section = stationSection(box, { params });
+  });
+}
+
+async function randomStation(cc) {
+  try {
+    const { list } = await searchStations({ countrycode: cc, order: 'random' }, 1, 40);
+    const pool = dedupe(list).filter(s => !isDead(s.stationuuid) && s.stationuuid !== state.current?.stationuuid);
+    if (!pool.length) { toast('No station found, try again'); return; }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    state.queue = pool;
+    play(pick, { fromStep: true });
+    toast('🎲 ' + pick.name);
+  } catch { toast('Couldn\'t reach the station directory'); }
 }
 
 function browseView(mode) {
@@ -406,11 +434,16 @@ function searchView() {
 
 function favoritesView() {
   setTitle('Favorites', false); setTab('favorites');
+  const toolbar = `<div class="toolbar">
+    <button class="ghost" id="favAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add station</button>
+    <button class="ghost" id="favAlarm"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg>${state.alarm?.on ? 'Alarm ' + state.alarm.time : 'Alarm'}</button></div>`;
   if (!state.favorites.length) {
-    view.innerHTML = `<div class="empty">No favorites yet.<p class="hint">Tap the heart next to a station to keep it here.</p></div>`;
+    view.innerHTML = toolbar + `<div class="empty">No favorites yet.<p class="hint">Tap the heart next to a station to keep it here, or add your own station by its stream link.</p></div>`;
+    bindFavToolbar();
     return;
   }
-  view.innerHTML = `<ul class="list" id="favs" style="margin-top:6px"></ul><p class="hint">Drag ☰ to change the order. Favorites are saved on this device.</p>`;
+  view.innerHTML = toolbar + `<ul class="list" id="favs"></ul><p class="hint">Drag ☰ to change the order. Favorites are saved on this device; back them up in Settings.</p>`;
+  bindFavToolbar();
   const ul = $('#favs'); const list = [...state.favorites];
   ul.innerHTML = list.map(s => stationLI(s, true).replace('<li class="station', '<li class="station sortable').replace(/(<div class="(?:logo)"|<img class="logo")/, `<span class="grip" aria-label="Drag to reorder">${GRIP}</span>$1`)).join('');
   bindList(ul, list);
@@ -420,6 +453,26 @@ function favoritesView() {
     list.splice(0, list.length, ...state.favorites);
     store.set('favorites', state.favorites);
   });
+}
+
+function bindFavToolbar() {
+  $('#favAdd').addEventListener('click', openAddStation);
+  $('#favAlarm').addEventListener('click', openAlarm);
+}
+
+function importView(data) {
+  setTitle('Import favorites', false); setTab('favorites');
+  let items = [];
+  try { items = decodeFavs(data); } catch { /* bad link */ }
+  if (!items.length) { view.innerHTML = '<div class="empty">This link has no favorites in it.</div>'; return; }
+  const fresh = items.filter(f => !isFav(f.stationuuid));
+  view.innerHTML = `<div class="import-card" style="margin-top:8px">
+    <p><strong>${items.length} favorite station${items.length > 1 ? 's' : ''}</strong> in this link${fresh.length < items.length ? `, ${items.length - fresh.length} already on this device` : ''}.</p>
+    <ul class="list" id="impList" style="text-align:left;margin:12px 0"></ul>
+    <button class="primary" id="impGo"${fresh.length ? '' : ' disabled'}>Add ${fresh.length} to favorites</button></div>`;
+  $('#impList').innerHTML = items.map(s => stationLI(s, true)).join('');
+  bindList($('#impList'), items);
+  $('#impGo').addEventListener('click', () => { const n = mergeFavorites(items); toast(`Added ${n} station${n === 1 ? '' : 's'}`); location.hash = '#/favorites'; });
 }
 
 const GRIP = '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
@@ -469,6 +522,7 @@ function route() {
   else if (a === 'genre' && b) genreView(decodeURIComponent(b));
   else if (a === 'search') searchView();
   else if (a === 'favorites') favoritesView();
+  else if (a === 'import' && b) importView(b);
   else countryView(state.home, true);
 }
 window.addEventListener('hashchange', route);
@@ -498,6 +552,7 @@ function addRecent(st) {
 /* ---------- Player ---------- */
 const player = $('#player');
 let hls = null, wantPlaying = false, retried = false;
+let hadPlayed = false, reconnects = 0, autoSkip = false, switching = false, rcTimer = null, watchdog = null;
 
 function loadHlsJs() {
   if (window.Hls) return Promise.resolve();
@@ -505,6 +560,7 @@ function loadHlsJs() {
 }
 
 async function attachSource(st) {
+  switching = true; setTimeout(() => { switching = false; }, 300);
   if (hls) { hls.destroy(); hls = null; }
   const url = st.url_resolved || st.url;
   const isM3u8 = st.hls == 1 || /\.m3u8(\?|$)/i.test(url);
@@ -515,9 +571,11 @@ async function attachSource(st) {
   audio.src = url;
 }
 
-async function play(st) {
+async function play(st, opts = {}) {
   fixUrls(st);
+  clearTimeout(rcTimer);
   state.current = st; wantPlaying = true; retried = false;
+  hadPlayed = false; reconnects = 0; autoSkip = !!opts.fromStep;
   addRecent(st);
   setStatus('Connecting…'); setPState('loading');
   player.hidden = false; document.body.classList.add('playing');
@@ -530,22 +588,23 @@ async function play(st) {
     else if (e && e.name !== 'AbortError') onPlayError();
   }
   refreshListMarks();
-  api('url/' + st.stationuuid).catch(() => {}); // counts a click for the directory
+  if (!String(st.stationuuid).startsWith('custom-')) api('url/' + st.stationuuid).catch(() => {}); // counts a click for the directory
 }
 
 function togglePlay() {
   if (!state.current) return;
-  if (audio.paused || player.classList.contains('state-loading') && !wantPlaying) resume(); else pause();
+  if (wantPlaying) pause(); else resume();
 }
 function pause() {
-  wantPlaying = false;
+  wantPlaying = false; clearTimeout(rcTimer);
   audio.pause();
   setPState('paused'); setStatus('Paused');
   refreshListMarks();
 }
 async function resume() {
   // Reload so a live stream resumes at "now" instead of replaying stale buffer.
-  wantPlaying = true; setPState('loading'); setStatus('Connecting…');
+  clearTimeout(rcTimer);
+  wantPlaying = true; reconnects = 0; setPState('loading'); setStatus('Connecting…');
   try { await attachSource(state.current); await audio.play(); }
   catch (e) { if (e && e.name !== 'AbortError') onPlayError(); }
 }
@@ -553,15 +612,33 @@ function onPlayError() {
   if (!wantPlaying) return;
   const st = state.current;
   if (!retried && st && st.url && st.url !== st.url_resolved) { // try the original URL once
-    retried = true; audio.src = st.url; audio.play().catch(() => onPlayError()); return;
+    retried = true; switching = true; audio.src = st.url; audio.play().catch(() => onPlayError()); return;
+  }
+  // The stream was playing and dropped: reconnect with growing pauses.
+  if (hadPlayed && reconnects < 5) {
+    reconnects++;
+    setPState('loading'); setStatus(navigator.onLine === false ? 'No connection, waiting…' : `Reconnecting… (${reconnects})`);
+    clearTimeout(rcTimer);
+    rcTimer = setTimeout(reconnectNow, Math.min(1000 * 2 ** reconnects, 20000));
+    return;
   }
   wantPlaying = false; setPState('paused');
+  if (!hadPlayed && st && navigator.onLine !== false) { markDead(st.stationuuid, true); refreshListMarks(); }
   setStatus(st && !isHttps(st) ? 'Blocked: this station uses http' : 'Station is offline or not supported', true);
+  const q = state.queue.length ? state.queue : state.favorites;
+  if (autoSkip && q.length > 1) { setStatus('Offline, skipping…', true); setTimeout(() => { if (!wantPlaying) step(1); }, 1200); }
 }
+async function reconnectNow() {
+  if (!wantPlaying || !state.current) return;
+  try { await attachSource(state.current); await audio.play(); }
+  catch (e) { if (e && e.name !== 'AbortError') onPlayError(); }
+}
+window.addEventListener('online', () => { if (wantPlaying && state.current && audio.paused) { reconnects = 0; reconnectNow(); } });
 
-audio.addEventListener('playing', () => { setPState('playing'); setStatus(statusLine(state.current)); refreshListMarks(); });
+audio.addEventListener('playing', () => { hadPlayed = true; reconnects = 0; if (state.current) markDead(state.current.stationuuid, false); setPState('playing'); setStatus(statusLine(state.current)); refreshListMarks(); });
 audio.addEventListener('waiting', () => { if (wantPlaying) { setPState('loading'); setStatus('Buffering…'); } });
-audio.addEventListener('pause', () => { if (wantPlaying && !audio.ended) { wantPlaying = false; setPState('paused'); setStatus('Paused'); refreshListMarks(); } });
+audio.addEventListener('ended', () => { if (wantPlaying) { hadPlayed = true; onPlayError(); } });
+audio.addEventListener('pause', () => { if (wantPlaying && !audio.ended && !switching && !player.classList.contains('state-loading')) { wantPlaying = false; setPState('paused'); setStatus('Paused'); refreshListMarks(); } });
 audio.addEventListener('error', () => { if (audio.getAttribute('src') || hls) onPlayError(); });
 audio.addEventListener('stalled', () => { if (wantPlaying && audio.paused) setStatus('Buffering…'); });
 
@@ -577,6 +654,9 @@ function setStatus(t, err) {
   live.parentElement.classList.toggle('err', !!err);
 }
 function setPState(s) {
+  clearTimeout(watchdog);
+  // A stream stuck "connecting" for 20 s counts as a failure (dropped streams often never fire an error).
+  if (s === 'loading') watchdog = setTimeout(() => { if (wantPlaying && (audio.paused || audio.readyState < 3)) onPlayError(); }, 20000);
   player.classList.remove('state-playing', 'state-paused', 'state-loading');
   player.classList.add('state-' + s);
   np.classList.remove('state-playing', 'state-paused', 'state-loading');
@@ -600,8 +680,12 @@ $('#pFav').addEventListener('click', () => state.current && toggleFav(state.curr
 function step(dir) {
   const q = state.queue.length ? state.queue : state.favorites;
   if (!q.length) return;
-  const i = q.findIndex(s => s.stationuuid === state.current?.stationuuid);
-  play(q[(i + dir + q.length) % q.length]);
+  let i = q.findIndex(s => s.stationuuid === state.current?.stationuuid);
+  for (let n = 0; n < q.length; n++) { // skip stations known to be offline
+    i = (i + dir + q.length) % q.length;
+    if (!isDead(q[i].stationuuid) || n === q.length - 1) break;
+  }
+  play(q[i], { fromStep: true });
 }
 
 function setMediaSession(st) {
@@ -686,7 +770,8 @@ function renderNP() {
   const st = state.current; if (!st) return;
   $('#npName').textContent = st.name;
   const tags = (st.tags || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 3).join(' · ');
-  $('#npSub').textContent = [flag(st.countrycode) + ' ' + countryName(st.countrycode, st.country), tags].filter(Boolean).join('  ·  ');
+  const mbh = st.bitrate ? `≈${Math.round(st.bitrate * 0.45)} MB/h` : '';
+  $('#npSub').textContent = [(flag(st.countrycode) + ' ' + countryName(st.countrycode, st.country)).trim(), tags, mbh].filter(Boolean).join('  ·  ');
   const art = $('#npArt'), bg = $('#npBg');
   const fav = st.favicon && /^https:/i.test(st.favicon) ? st.favicon : '';
   art.textContent = ''; art.style.backgroundImage = ''; bg.style.backgroundImage = '';
@@ -731,6 +816,7 @@ applyVolume();
 const dlg = $('#settings');
 $('#settingsBtn').addEventListener('click', async () => {
   $('#httpsOnly').checked = state.httpsOnly;
+  $('#dataSaver').checked = state.dataSaver;
   const sel = $('#homeCountry');
   if (!sel.options.length) {
     sel.innerHTML = `<option value="${state.home}">${flag(state.home)} ${esc(countryName(state.home))}</option>`;
@@ -745,13 +831,205 @@ $('#settingsBtn').addEventListener('click', async () => {
 });
 dlg.addEventListener('close', () => {
   const https = $('#httpsOnly').checked, home = $('#homeCountry').value || state.home;
-  const changed = https !== state.httpsOnly || home !== state.home;
+  const saver = $('#dataSaver').checked;
+  const changed = https !== state.httpsOnly || home !== state.home || saver !== state.dataSaver;
+  state.dataSaver = saver; store.set('dataSaver', saver);
   state.httpsOnly = https; store.set('httpsOnly', https);
   state.home = home; store.set('home', home);
   updateHomeLabel();
   if (changed) route();
 });
 function updateHomeLabel() { $('#homeTabLabel').textContent = countryName(state.home); }
+
+/* ---------- Favorites backup ---------- */
+function mergeFavorites(items) {
+  let n = 0;
+  for (const f of items) {
+    if (!f || !f.name || !(f.url || f.url_resolved)) continue;
+    const st = slim({ ...f, stationuuid: f.stationuuid || 'custom-' + Math.abs(hashStr(f.url || f.url_resolved)) });
+    st.url_resolved = st.url_resolved || st.url;
+    if (isFav(st.stationuuid)) continue;
+    state.favorites.push(st); n++;
+  }
+  store.set('favorites', state.favorites);
+  refreshListMarks();
+  return n;
+}
+function hashStr(t) { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
+function encodeFavs(list) {
+  const min = list.map(f => [f.stationuuid, f.name, f.url_resolved || f.url, f.favicon || '', f.tags || '', f.countrycode || '', f.bitrate || 0]);
+  const bytes = new TextEncoder().encode(JSON.stringify(min));
+  let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeFavs(str) {
+  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  const arr = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  return arr.map(([stationuuid, name, url, favicon, tags, countrycode, bitrate]) =>
+    ({ stationuuid, name, url, url_resolved: url, favicon, tags, countrycode, bitrate }));
+}
+$('#favExport').addEventListener('click', async () => {
+  if (!state.favorites.length) { toast('No favorites to save yet'); return; }
+  const data = JSON.stringify({ app: 'radio', version: 1, saved: new Date().toISOString(), favorites: state.favorites }, null, 1);
+  const name = 'radio-favorites.json';
+  try {
+    const file = new File([data], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Radio favorites' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('#favImportBtn').addEventListener('click', () => $('#favImport').click());
+$('#favImport').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const json = JSON.parse(await f.text());
+    const n = mergeFavorites(Array.isArray(json) ? json : json.favorites || []);
+    toast(n ? `Added ${n} station${n === 1 ? '' : 's'}` : 'Nothing new in that file');
+    if (location.hash.startsWith('#/favorites')) route();
+  } catch { toast('That file isn\'t a favorites backup'); }
+});
+$('#favLink').addEventListener('click', async () => {
+  if (!state.favorites.length) { toast('No favorites to share yet'); return; }
+  const url = location.href.split('#')[0].split('?')[0] + '#/import/' + encodeFavs(state.favorites);
+  try {
+    if (navigator.share) { await navigator.share({ title: 'My radio favorites', url }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Open it on the other device.'); }
+  catch { prompt('Copy this link', url); }
+});
+
+/* ---------- Add your own station ---------- */
+const addDlg = $('#addDlg');
+function openAddStation() {
+  $('#addName').value = ''; $('#addUrl').value = ''; $('#addTags').value = '';
+  $('#addHint').textContent = 'Paste the direct stream link (often ends in .mp3, .aac, .m3u8 or /stream). On iPhone it must start with https.';
+  addDlg.showModal();
+}
+function testStream(url) {
+  return new Promise(res => {
+    const a = new Audio(); a.muted = true; a.preload = 'auto';
+    const done = ok => { clearTimeout(t); a.removeAttribute('src'); a.load(); res(ok); };
+    const t = setTimeout(() => done(false), 9000);
+    a.oncanplay = () => done(true); a.onerror = () => done(false);
+    a.src = url; a.play().catch(() => {});
+  });
+}
+$('#addTest').addEventListener('click', async () => {
+  const url = $('#addUrl').value.trim(), hint = $('#addHint');
+  if (!/^https?:\/\//i.test(url)) { hint.textContent = 'The link should start with https://'; return; }
+  hint.textContent = 'Testing…';
+  const ok = await testStream(url);
+  hint.textContent = ok ? '✓ It plays. Tap Save.' : (/^http:/i.test(url) && location.protocol === 'https:'
+    ? '✗ Blocked: http links don\'t play in an https app. Try the same link with https.'
+    : '✗ Couldn\'t play this link. Check that it\'s the stream itself, not the station\'s web page.');
+});
+$('#addCancel').addEventListener('click', () => addDlg.close('cancel'));
+addDlg.addEventListener('close', () => {
+  if (addDlg.returnValue !== 'save') return;
+  const name = $('#addName').value.trim(), url = $('#addUrl').value.trim();
+  if (!name || !/^https?:\/\//i.test(url)) { toast('Add a name and a link starting with https://'); return; }
+  const st = { stationuuid: 'custom-' + Date.now(), name, url, url_resolved: url, tags: $('#addTags').value.trim().toLowerCase(), countrycode: '', favicon: '', hls: /\.m3u8(\?|$)/i.test(url) ? 1 : 0 };
+  state.favorites.unshift(st); store.set('favorites', state.favorites);
+  toast('Added ' + name);
+  if (location.hash.startsWith('#/favorites')) route();
+});
+
+/* ---------- Alarm ---------- */
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+const alarmDlg = $('#alarmDlg');
+let alarmChoices = [], wakeLock = null;
+$('#npAlarm').addEventListener('click', openAlarm);
+function openAlarm() {
+  const seen = new Set();
+  alarmChoices = [state.alarm?.station, state.current, ...state.favorites, ...state.recent]
+    .filter(s => s && !seen.has(s.stationuuid) && seen.add(s.stationuuid));
+  const sel = $('#alarmStation');
+  sel.innerHTML = alarmChoices.length ? alarmChoices.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')
+    : '<option value="">Play a station first</option>';
+  if (state.alarm?.station) sel.value = '0';
+  else if (state.current) sel.value = String(alarmChoices.indexOf(state.current));
+  $('#alarmTime').value = state.alarm?.time || '07:00';
+  $('#alarmRepeat').checked = !!state.alarm?.repeat;
+  $('#alarmOff').hidden = !state.alarm?.on;
+  alarmDlg.showModal();
+}
+function unlockAudio() {
+  // iPhone only lets a page start audio from a tap; "warming up" the player now lets the alarm start it later.
+  if (!audio.paused) return;
+  const prevMuted = audio.muted;
+  audio.muted = true; switching = true; audio.src = SILENT;
+  audio.play().then(() => { audio.pause(); audio.muted = prevMuted; }).catch(() => { audio.muted = prevMuted; });
+}
+$('#alarmOff').addEventListener('click', () => {
+  if (state.alarm) state.alarm.on = false;
+  store.set('alarm', state.alarm); alarmDlg.close('off'); renderAlarm(); toast('Alarm off');
+});
+alarmDlg.addEventListener('close', () => {
+  if (alarmDlg.returnValue !== 'save') return;
+  const st = alarmChoices[+$('#alarmStation').value];
+  if (!st) { toast('Play or favorite a station first'); return; }
+  state.alarm = { time: $('#alarmTime').value || '07:00', station: slim(st), repeat: $('#alarmRepeat').checked, on: true, armedAt: Date.now() };
+  store.set('alarm', state.alarm);
+  unlockAudio(); renderAlarm();
+  const next = nextAlarm(state.alarm), mins = Math.round((next - Date.now()) / 60e3);
+  toast(`⏰ ${state.alarm.time} · ${st.name} (in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' : ''}${mins % 60 || (mins ? '' : '1')}${mins % 60 || !mins ? ' min' : ''})`);
+});
+function nextAlarm(al) {
+  const base = new Date(Math.max(al.armedAt || 0, al.firedAt || 0));
+  const [h, m] = al.time.split(':').map(Number);
+  const d = new Date(base); d.setHours(h, m, 0, 0);
+  if (d <= base) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+function checkAlarm() {
+  const al = state.alarm; if (!al || !al.on) return;
+  const due = nextAlarm(al), now = Date.now();
+  if (now < due) return;
+  al.firedAt = now; if (!al.repeat) al.on = false;
+  store.set('alarm', al); renderAlarm();
+  if (now - due > 2 * 3600e3) return; // phone slept through it; don't blast music hours late
+  state.queue = state.favorites.length ? state.favorites : [al.station];
+  play(al.station);
+  toast('⏰ Good morning!');
+}
+async function keepAwake() {
+  const want = state.alarm?.on && document.visibilityState === 'visible';
+  try {
+    if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* not allowed right now */ }
+}
+function renderAlarm() {
+  const on = state.alarm?.on;
+  $('#npAlarm').classList.toggle('on', !!on);
+  $('#npAlarmLabel').textContent = on ? state.alarm.time : 'Alarm';
+  keepAwake();
+}
+setInterval(checkAlarm, 10e3);
+document.addEventListener('visibilitychange', () => { checkAlarm(); keepAwake(); });
+renderAlarm();
+
+/* ---------- AirPlay / Chromecast ---------- */
+(() => {
+  const btn = $('#npCast'), label = $('#npCastLabel');
+  if (window.WebKitPlaybackTargetAvailabilityEvent) {
+    label.textContent = 'AirPlay';
+    audio.addEventListener('webkitplaybacktargetavailabilitychanged', e => { btn.hidden = e.availability !== 'available'; });
+    btn.addEventListener('click', () => audio.webkitShowPlaybackTargetPicker());
+  } else if (audio.remote && audio.remote.watchAvailability) {
+    label.textContent = 'Cast';
+    audio.remote.watchAvailability(a => { btn.hidden = !a; }).catch(() => {});
+    btn.addEventListener('click', () => audio.remote.prompt().catch(() => {}));
+  }
+})();
+
+/* Space bar plays/pauses on a computer. */
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.target.closest('input, select, textarea, button, dialog')) { e.preventDefault(); togglePlay(); }
+});
 
 /* ---------- Toast ---------- */
 let toastTimer;

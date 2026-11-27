@@ -6,6 +6,11 @@ A mobile-first internet radio web app. Bulgaria is the home country; browse ever
 - Plain static files, no build step. Host anywhere with HTTPS, e.g. GitHub Pages (Settings › Pages › Deploy from branch › `main` / root).
 - On iPhone: open the link in Safari › Share › **Add to Home Screen** to get a full-screen app with lock-screen controls.
 
+## Features
+Bulgaria home screen with genre chips, Trending and Random; browse by country or genre; search; favorites with drag-to-reorder;
+add your own station by stream link; favorites backup (file or share link); full-screen player with volume, sleep timer and alarm;
+auto-reconnect when a stream drops, offline stations marked and skipped; AirPlay / Chromecast; data saver; lock-screen controls.
+
 ## Notes
 - By default only HTTPS streams are listed, because iPhone blocks plain-http audio on an https page. Settings can show all stations.
 - iOS doesn't let web pages change volume, so the slider is replaced by a hint there; it works on desktop and Android.

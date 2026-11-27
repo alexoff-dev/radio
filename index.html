@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -75,7 +75,9 @@
       </div>
       <p class="np-volnote" id="npVolNote" hidden>iPhone controls volume with its side buttons and Control Center. Safari doesn't let web pages change it.</p>
       <div class="np-actions">
-        <button class="np-act" id="pSleep"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="pSleepLabel">Sleep timer</span></button>
+        <button class="np-act" id="pSleep"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="pSleepLabel">Sleep</span></button>
+        <button class="np-act" id="npAlarm"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg><span id="npAlarmLabel">Alarm</span></button>
+        <button class="np-act" id="npCast" hidden><svg viewBox="0 0 24 24"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="M12 15l5 6H7z"/></svg><span id="npCastLabel">AirPlay</span></button>
         <a class="np-act" id="npHome" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Website</span></a>
         <button class="np-act" id="npShare"><svg viewBox="0 0 24 24"><path d="M12 3v13M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>Share</span></button>
       </div>
@@ -115,13 +117,49 @@
         <span><strong>Home country</strong><small>Shown first, on the home tab.</small></span>
         <select id="homeCountry"></select>
       </label>
+      <label class="row">
+        <span><strong>Data saver</strong><small>Only list stations at 96 kbps or less (about 40 MB per hour).</small></span>
+        <input type="checkbox" id="dataSaver">
+      </label>
+      <div class="row col">
+        <span><strong>Favorites backup</strong><small>Save them to a file, or open them on another device with a link.</small></span>
+        <div class="btns">
+          <button type="button" class="ghost" id="favExport">Save file</button>
+          <button type="button" class="ghost" id="favImportBtn">Load file</button>
+          <button type="button" class="ghost" id="favLink">Copy link</button>
+          <input type="file" id="favImport" accept="application/json,.json" hidden>
+        </div>
+      </div>
       <p class="about">Station data from the free <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a> community directory.</p>
       <button class="primary" value="close">Done</button>
     </form>
   </dialog>
 
+  <dialog id="addDlg">
+    <form method="dialog" id="addForm">
+      <h2>Add your own station</h2>
+      <label class="stack"><span>Name</span><input id="addName" required placeholder="My favourite radio" autocomplete="off"></label>
+      <label class="stack"><span>Stream link</span><input id="addUrl" required type="url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="off"></label>
+      <label class="stack"><span>Genre (optional)</span><input id="addTags" placeholder="jazz" autocomplete="off"></label>
+      <p class="about" id="addHint">Paste the direct stream link (often ends in .mp3, .aac, .m3u8 or /stream). On iPhone it must start with https.</p>
+      <div class="btnrow"><button type="button" class="ghost" id="addTest">Test</button><button class="primary" value="save" id="addSave">Save</button></div>
+      <button type="button" class="link" value="cancel" id="addCancel">Cancel</button>
+    </form>
+  </dialog>
+
+  <dialog id="alarmDlg">
+    <form method="dialog">
+      <h2>Alarm</h2>
+      <label class="row"><span><strong>Wake me at</strong></span><input type="time" id="alarmTime" value="07:00"></label>
+      <label class="row"><span><strong>Station</strong></span><select id="alarmStation"></select></label>
+      <label class="row"><span><strong>Every day</strong><small>Otherwise it rings once.</small></span><input type="checkbox" id="alarmRepeat"></label>
+      <p class="about">Leave the app open with the iPhone plugged in. The screen stays on while the alarm is set, because iPhone pauses web apps that are closed or locked.</p>
+      <div class="btnrow"><button type="button" class="ghost" id="alarmOff">Turn off</button><button class="primary" value="save" id="alarmSave">Set alarm</button></div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <audio id="audio" preload="none" playsinline></audio>
-  <script src="app.js?v=6"></script>
+  <audio id="audio" preload="none" playsinline x-webkit-airplay="allow"></audio>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

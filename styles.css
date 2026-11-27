@@ -256,7 +256,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .np-volnote { font-size: 13px; color: var(--muted); text-align: center; margin: 4px 0 0; }
 .np-actions { display: flex; justify-content: space-around; margin-top: 22px; }
-.np-act { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; min-width: 80px; }
+.np-act { flex: 1; min-width: 0 !important; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; min-width: 80px; }
 .np-act.on { color: var(--accent); }
 .np-act[hidden] { display: none; }
 body.np-open { overflow: hidden; }
@@ -267,3 +267,24 @@ body.np-open { overflow: hidden; }
 .grip svg { width: 20px; height: 20px; }
 .station.dragging { position: relative; z-index: 5; background: var(--surface); box-shadow: var(--shadow); border-radius: 12px; transition: none; cursor: grabbing; }
 .station.sortable { transition: transform .15s; }
+
+/* Dialog forms */
+.row.col { flex-direction: column; align-items: stretch; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ghost { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.stack { display: block; margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.stack input { display: block; width: 100%; margin-top: 4px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-size: 16px; font-weight: 400; }
+.btnrow { display: flex; gap: 10px; margin-top: 12px; }
+.btnrow .primary { flex: 1; }
+.link { display: block; margin: 10px auto 0; border: 0; background: none; color: var(--muted); font-weight: 600; cursor: pointer; padding: 6px 12px; }
+.row input[type=time], .row select { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: 16px; }
+#alarmStation { max-width: 55%; }
+
+/* Health + extras */
+.station.dead { opacity: .55; }
+.chip.special { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.toolbar { display: flex; gap: 8px; margin: 6px 0 12px; }
+.toolbar .ghost { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.toolbar svg { width: 18px; height: 18px; }
+.np-act.on { color: var(--accent); }
+.import-card { background: var(--surface); border-radius: 14px; padding: 18px; text-align: center; }
