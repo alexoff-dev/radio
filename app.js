@@ -795,23 +795,47 @@ function renderNP() {
   $('#npFav').classList.toggle('fav-on', isFav(st.stationuuid));
 }
 
-/* Volume. iOS Safari ignores audio.volume, so there we explain the hardware buttons instead. */
-const volumeWorks = (() => { const a = new Audio(); try { a.volume = 0.5; } catch { return false; } return a.volume === 0.5; })();
+/* Volume. iPhone Safari ignores audio.volume, so there we explain the hardware buttons instead.
+   Current WebKit still reads back the value it was given and only restores the old one a moment later,
+   firing no volumechange, so a plain set-and-read check wrongly passes. We trust volume only if a
+   volumechange event fires and the value is still there afterwards. Until then the slider stays hidden. */
+let volumeWorks = false;
 let volume = store.get('volume', 80), muted = false;
 function applyVolume() {
-  audio.volume = muted ? 0 : volume / 100;
+  if (volumeWorks) audio.volume = volume / 100;
   audio.muted = muted;
-  const r = $('#npVol'); r.value = muted ? 0 : volume; r.style.setProperty('--fill', (muted ? 0 : volume) + '%');
-  $('#npVolNum').textContent = muted ? '0' : volume;
+  const shown = muted ? 0 : volume;
+  const r = $('#npVol'); r.value = shown; r.style.setProperty('--fill', shown + '%');
+  $('#npVolNum').textContent = shown;
   const row = $('#npVolRow');
-  row.classList.toggle('muted', muted || volume === 0);
-  row.classList.toggle('low', !muted && volume > 0 && volume < 50);
+  const silent = muted || (volumeWorks && volume === 0);
+  row.classList.toggle('muted', silent);
+  row.classList.toggle('low', !silent && volumeWorks && volume < 50);
+  $('#npMute').setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  $('#npMute').setAttribute('aria-pressed', String(muted));
 }
-$('#npVol').addEventListener('input', e => { volume = +e.target.value; muted = false; store.set('volume', volume); applyVolume(); });
-$('#npMute').addEventListener('click', () => { muted = !muted; applyVolume(); });
-if (!volumeWorks) {
-  $('#npVol').hidden = true; $('#npVolNum').hidden = true; $('#npVolNote').hidden = false;
+function showVolumeUI() {
+  $('#npVol').hidden = !volumeWorks; $('#npVolNum').hidden = !volumeWorks; $('#npVolNote').hidden = volumeWorks;
 }
+$('#npVol').addEventListener('input', e => {
+  volume = +e.target.value; muted = false;
+  store.set('volume', volume); applyVolume();
+});
+$('#npMute').addEventListener('click', () => {
+  muted = !muted;
+  if (!muted && volumeWorks && volume === 0) { volume = 50; store.set('volume', volume); }
+  applyVolume();
+});
+showVolumeUI(); applyVolume();
+(() => {
+  const a = new Audio(); let fired = false;
+  a.addEventListener('volumechange', () => { fired = true; });
+  try { a.volume = 0.5; } catch { return; }
+  setTimeout(() => {
+    volumeWorks = fired && Math.abs(a.volume - 0.5) < 0.01;
+    showVolumeUI(); applyVolume();
+  }, 300);
+})();
 applyVolume();
 
 /* ---------- Settings ---------- */
@@ -961,9 +985,8 @@ function openAlarm() {
 function unlockAudio() {
   // iPhone only lets a page start audio from a tap; "warming up" the player now lets the alarm start it later.
   if (!audio.paused) return;
-  const prevMuted = audio.muted;
   audio.muted = true; switching = true; audio.src = SILENT;
-  audio.play().then(() => { audio.pause(); audio.muted = prevMuted; }).catch(() => { audio.muted = prevMuted; });
+  audio.play().then(() => { audio.pause(); audio.muted = muted; }).catch(() => { audio.muted = muted; });
 }
 $('#alarmOff').addEventListener('click', () => {
   if (state.alarm) state.alarm.on = false;
