@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <header class="topbar">
@@ -118,6 +118,17 @@
         <select id="homeCountry"></select>
       </label>
       <label class="row">
+        <span><strong>Night mode with alarm</strong><small>While an alarm is set, how long the app stays visible after you tap before the screen goes dark red again.</small></span>
+        <select id="nightDelay">
+          <option value="10">10 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+          <option value="0">Off</option>
+        </select>
+      </label>
+      <label class="row">
         <span><strong>Data saver</strong><small>Only list stations at 96 kbps or less (about 40 MB per hour).</small></span>
         <input type="checkbox" id="dataSaver">
       </label>
@@ -170,6 +181,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <audio id="audio" preload="none" playsinline x-webkit-airplay="allow"></audio>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
