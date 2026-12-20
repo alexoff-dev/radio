@@ -296,3 +296,12 @@ body.np-open { overflow: hidden; }
 .toolbar svg { width: 18px; height: 18px; }
 .np-act.on { color: var(--accent); }
 .import-card { background: var(--surface); border-radius: 14px; padding: 18px; text-align: center; }
+
+/* Night mode: shown while an alarm is set. Black with dim red text, which is easiest on the eyes in a dark room. */
+.night { position: fixed; inset: 0; z-index: 100; background: #000; color: #b3201a; display: grid; place-items: center; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.night[hidden] { display: none; }
+.night-inner { text-align: center; transition: transform 2s ease; padding: 0 16px; }
+.night-clock { font-size: min(30vw, 40vh); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.night-alarm { margin-top: 18px; font-size: 18px; font-weight: 600; opacity: .8; }
+.night-hint { margin-top: 28px; font-size: 13px; opacity: .45; }
+html.is-night, html.is-night body { background: #000; }
