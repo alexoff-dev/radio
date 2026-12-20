@@ -970,13 +970,13 @@ let alarmChoices = [], wakeLock = null;
 $('#npAlarm').addEventListener('click', openAlarm);
 function openAlarm() {
   const seen = new Set();
-  alarmChoices = [state.alarm?.station, state.current, ...state.favorites, ...state.recent]
+  // The station you're on is the default; otherwise the one the alarm already uses.
+  alarmChoices = [state.current, state.alarm?.station, ...state.favorites, ...state.recent]
     .filter(s => s && !seen.has(s.stationuuid) && seen.add(s.stationuuid));
   const sel = $('#alarmStation');
   sel.innerHTML = alarmChoices.length ? alarmChoices.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')
     : '<option value="">Play a station first</option>';
-  if (state.alarm?.station) sel.value = '0';
-  else if (state.current) sel.value = String(alarmChoices.indexOf(state.current));
+  sel.value = '0';
   $('#alarmTime').value = state.alarm?.time || '07:00';
   $('#alarmRepeat').checked = !!state.alarm?.repeat;
   const on = !!state.alarm?.on;
@@ -1010,7 +1010,8 @@ alarmDlg.addEventListener('close', () => {
   if (!st) { toast('Play or favorite a station first'); return; }
   state.alarm = { time: $('#alarmTime').value || '07:00', station: slim(st), repeat: $('#alarmRepeat').checked, on: true, armedAt: Date.now() };
   store.set('alarm', state.alarm);
-  unlockAudio(); renderAlarm(); scheduleNight(5e3);
+  unlockAudio(); renderAlarm();
+  setTimeout(enterNight, 1500); // go dark right away; the night screen shows the alarm time
   const next = nextAlarm(state.alarm), mins = Math.round((next - Date.now()) / 60e3);
   toast(`⏰ ${state.alarm.time} · ${st.name} (in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' : ''}${mins % 60 || (mins ? '' : '1')}${mins % 60 || !mins ? ' min' : ''})`);
 });
@@ -1029,7 +1030,7 @@ function checkAlarm() {
   store.set('alarm', al); renderAlarm();
   if (now - due > 2 * 3600e3) return; // phone slept through it; don't blast music hours late
   state.queue = state.favorites.length ? state.favorites : [al.station];
-  exitNight();
+  exitNight(); lastActivity = now + 3600e3; // stay bright for an hour after waking up
   play(al.station);
   toast('⏰ Good morning!');
 }
@@ -1045,7 +1046,7 @@ async function keepAwake() {
 // black screen with a dim red clock (like a bedside clock). Red light is the least disturbing for sleep.
 const night = $('#night'), themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')];
 themeMetas.forEach(m => { m.dataset.orig = m.content; });
-let nightIdle = null;
+let lastActivity = Date.now();
 function nightTick() {
   if (night.hidden) return;
   const now = new Date();
@@ -1057,8 +1058,7 @@ function nightTick() {
   $('#nightInner').style.transform = `translate(${(m * 7) % 31 - 15}px, ${(m * 11) % 41 - 20}px)`;
 }
 function enterNight() {
-  clearTimeout(nightIdle);
-  if (!state.alarm?.on || document.querySelector('dialog[open]')) { scheduleNight(); return; }
+  if (!state.alarm?.on || document.querySelector('dialog[open]')) return;
   night.hidden = false;
   document.documentElement.classList.add('is-night');
   themeMetas.forEach(m => { m.content = '#000000'; });
@@ -1070,17 +1070,19 @@ function exitNight() {
   document.documentElement.classList.remove('is-night');
   themeMetas.forEach(m => { m.content = m.dataset.orig; });
 }
-function scheduleNight(delay = 30e3) {
-  clearTimeout(nightIdle);
-  if (state.alarm?.on) nightIdle = setTimeout(enterNight, delay);
+// Checked on a timer against the last touch, rather than with one long timeout, because iPhone can delay or drop timeouts.
+function nightCheck() {
+  if (night.hidden) { if (state.alarm?.on && Date.now() - lastActivity > 30e3) enterNight(); }
+  else nightTick();
 }
-night.addEventListener('click', () => { exitNight(); scheduleNight(); });
-for (const ev of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(ev, () => { if (night.hidden) scheduleNight(); }, { capture: true, passive: true });
-setInterval(nightTick, 5e3);
+night.addEventListener('click', () => { exitNight(); lastActivity = Date.now(); });
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, e => { if (e.target !== night && !night.contains(e.target)) lastActivity = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') enterNight(); });
+setInterval(nightCheck, 2e3);
 
 function renderAlarm() {
   const on = state.alarm?.on;
-  if (on) scheduleNight(); else { clearTimeout(nightIdle); exitNight(); }
+  if (!on) exitNight();
   $('#npAlarm').classList.toggle('on', !!on);
   $('#npAlarmLabel').textContent = on ? state.alarm.time : 'Alarm';
   const fav = $('#favAlarm');
