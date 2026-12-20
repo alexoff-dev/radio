@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <header class="topbar">
@@ -147,19 +147,21 @@
     </form>
   </dialog>
 
-  <dialog id="alarmDlg">
+  <dialog id="alarmDlg" aria-labelledby="alarmTitle">
     <form method="dialog">
-      <h2>Alarm</h2>
+      <div class="dlg-head"><h2 id="alarmTitle">Alarm</h2><button class="dlg-x" value="cancel" aria-label="Close" formnovalidate><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <p class="alarm-status" id="alarmStatus" hidden></p>
       <label class="row"><span><strong>Wake me at</strong></span><input type="time" id="alarmTime" value="07:00"></label>
       <label class="row"><span><strong>Station</strong></span><select id="alarmStation"></select></label>
       <label class="row"><span><strong>Every day</strong><small>Otherwise it rings once.</small></span><input type="checkbox" id="alarmRepeat"></label>
       <p class="about">Leave the app open with the iPhone plugged in. The screen stays on while the alarm is set, because iPhone pauses web apps that are closed or locked.</p>
-      <div class="btnrow"><button type="button" class="ghost" id="alarmOff">Turn off</button><button class="primary" value="save" id="alarmSave">Set alarm</button></div>
+      <div class="btnrow"><button class="ghost" value="cancel" id="alarmCancel" formnovalidate>Cancel</button><button class="primary" value="save" id="alarmSave">Set alarm</button></div>
+      <button type="button" class="link danger" id="alarmOff" hidden>Turn off alarm</button>
     </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <audio id="audio" preload="none" playsinline x-webkit-airplay="allow"></audio>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
