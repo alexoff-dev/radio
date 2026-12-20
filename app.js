@@ -979,7 +979,13 @@ function openAlarm() {
   else if (state.current) sel.value = String(alarmChoices.indexOf(state.current));
   $('#alarmTime').value = state.alarm?.time || '07:00';
   $('#alarmRepeat').checked = !!state.alarm?.repeat;
-  $('#alarmOff').hidden = !state.alarm?.on;
+  const on = !!state.alarm?.on;
+  $('#alarmOff').hidden = !on;
+  $('#alarmSave').textContent = on ? 'Save' : 'Set alarm';
+  const status = $('#alarmStatus');
+  status.hidden = !on;
+  if (on) status.textContent = `⏰ Set for ${state.alarm.time} ${dayWord(nextAlarm(state.alarm))}${state.alarm.repeat ? ' · every day' : ''}`;
+  alarmDlg.returnValue = '';
   alarmDlg.showModal();
 }
 function unlockAudio() {
@@ -988,6 +994,12 @@ function unlockAudio() {
   audio.muted = true; switching = true; audio.src = SILENT;
   audio.play().then(() => { audio.pause(); audio.muted = muted; }).catch(() => { audio.muted = muted; });
 }
+function dayWord(t) {
+  const d = new Date(t), today = new Date();
+  return d.toDateString() === today.toDateString() ? 'today' : 'tomorrow';
+}
+// Tapping the dimmed area around a dialog closes it without saving, like a sheet on iPhone.
+for (const d of [alarmDlg, dlg]) d.addEventListener('click', e => { if (e.target === d) d.close('cancel'); });
 $('#alarmOff').addEventListener('click', () => {
   if (state.alarm) state.alarm.on = false;
   store.set('alarm', state.alarm); alarmDlg.close('off'); renderAlarm(); toast('Alarm off');
@@ -1031,6 +1043,8 @@ function renderAlarm() {
   const on = state.alarm?.on;
   $('#npAlarm').classList.toggle('on', !!on);
   $('#npAlarmLabel').textContent = on ? state.alarm.time : 'Alarm';
+  const fav = $('#favAlarm');
+  if (fav) fav.lastChild.textContent = on ? 'Alarm ' + state.alarm.time : 'Alarm';
   keepAwake();
 }
 setInterval(checkAlarm, 10e3);
