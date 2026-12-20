@@ -27,6 +27,7 @@ const state = {
   queue: [],
   sleepAt: 0,
   dataSaver: store.get('dataSaver', false),
+  nightDelay: store.get('nightDelay', 30), // seconds; 0 = night mode off
   dead: store.get('dead', {}),
   alarm: store.get('alarm', null),
 };
@@ -843,6 +844,7 @@ const dlg = $('#settings');
 $('#settingsBtn').addEventListener('click', async () => {
   $('#httpsOnly').checked = state.httpsOnly;
   $('#dataSaver').checked = state.dataSaver;
+  $('#nightDelay').value = String(state.nightDelay);
   const sel = $('#homeCountry');
   if (!sel.options.length) {
     sel.innerHTML = `<option value="${state.home}">${flag(state.home)} ${esc(countryName(state.home))}</option>`;
@@ -858,6 +860,8 @@ $('#settingsBtn').addEventListener('click', async () => {
 dlg.addEventListener('close', () => {
   const https = $('#httpsOnly').checked, home = $('#homeCountry').value || state.home;
   const saver = $('#dataSaver').checked;
+  state.nightDelay = +$('#nightDelay').value; store.set('nightDelay', state.nightDelay);
+  lastActivity = Date.now(); if (!state.nightDelay) exitNight();
   const changed = https !== state.httpsOnly || home !== state.home || saver !== state.dataSaver;
   state.dataSaver = saver; store.set('dataSaver', saver);
   state.httpsOnly = https; store.set('httpsOnly', https);
@@ -1058,7 +1062,7 @@ function nightTick() {
   $('#nightInner').style.transform = `translate(${(m * 7) % 31 - 15}px, ${(m * 11) % 41 - 20}px)`;
 }
 function enterNight() {
-  if (!state.alarm?.on || document.querySelector('dialog[open]')) return;
+  if (!state.alarm?.on || !state.nightDelay || document.querySelector('dialog[open]')) return;
   night.hidden = false;
   document.documentElement.classList.add('is-night');
   themeMetas.forEach(m => { m.content = '#000000'; });
@@ -1072,7 +1076,7 @@ function exitNight() {
 }
 // Checked on a timer against the last touch, rather than with one long timeout, because iPhone can delay or drop timeouts.
 function nightCheck() {
-  if (night.hidden) { if (state.alarm?.on && Date.now() - lastActivity > 30e3) enterNight(); }
+  if (night.hidden) { if (state.alarm?.on && Date.now() - lastActivity > state.nightDelay * 1e3) enterNight(); }
   else nightTick();
 }
 night.addEventListener('click', () => { exitNight(); lastActivity = Date.now(); });
