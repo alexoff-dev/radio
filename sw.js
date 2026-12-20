@@ -1,6 +1,6 @@
 // App-shell cache. Streams and API calls always go to the network.
-const VERSION = 'radio-v11';
-const SHELL = ['./', 'index.html', 'styles.css?v=10', 'app.js?v=10', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'radio-v12';
+const SHELL = ['./', 'index.html', 'styles.css?v=11', 'app.js?v=11', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

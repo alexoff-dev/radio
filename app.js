@@ -1010,7 +1010,7 @@ alarmDlg.addEventListener('close', () => {
   if (!st) { toast('Play or favorite a station first'); return; }
   state.alarm = { time: $('#alarmTime').value || '07:00', station: slim(st), repeat: $('#alarmRepeat').checked, on: true, armedAt: Date.now() };
   store.set('alarm', state.alarm);
-  unlockAudio(); renderAlarm();
+  unlockAudio(); renderAlarm(); scheduleNight(5e3);
   const next = nextAlarm(state.alarm), mins = Math.round((next - Date.now()) / 60e3);
   toast(`⏰ ${state.alarm.time} · ${st.name} (in ${mins >= 60 ? Math.floor(mins / 60) + ' h ' : ''}${mins % 60 || (mins ? '' : '1')}${mins % 60 || !mins ? ' min' : ''})`);
 });
@@ -1029,6 +1029,7 @@ function checkAlarm() {
   store.set('alarm', al); renderAlarm();
   if (now - due > 2 * 3600e3) return; // phone slept through it; don't blast music hours late
   state.queue = state.favorites.length ? state.favorites : [al.station];
+  exitNight();
   play(al.station);
   toast('⏰ Good morning!');
 }
@@ -1039,8 +1040,47 @@ async function keepAwake() {
     else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch { /* not allowed right now */ }
 }
+/* ---------- Night mode ---------- */
+// While an alarm is set the screen has to stay on all night, so after a short pause the app turns into a
+// black screen with a dim red clock (like a bedside clock). Red light is the least disturbing for sleep.
+const night = $('#night'), themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')];
+themeMetas.forEach(m => { m.dataset.orig = m.content; });
+let nightIdle = null;
+function nightTick() {
+  if (night.hidden) return;
+  const now = new Date();
+  $('#nightClock').textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const al = state.alarm;
+  if (al?.on) $('#nightAlarm').textContent = `Alarm ${al.time} ${dayWord(nextAlarm(al))} · ${al.station?.name || ''}`;
+  // Nudge the clock a little each minute so the same pixels aren't lit all night.
+  const m = now.getMinutes();
+  $('#nightInner').style.transform = `translate(${(m * 7) % 31 - 15}px, ${(m * 11) % 41 - 20}px)`;
+}
+function enterNight() {
+  clearTimeout(nightIdle);
+  if (!state.alarm?.on || document.querySelector('dialog[open]')) { scheduleNight(); return; }
+  night.hidden = false;
+  document.documentElement.classList.add('is-night');
+  themeMetas.forEach(m => { m.content = '#000000'; });
+  nightTick();
+}
+function exitNight() {
+  if (night.hidden) return;
+  night.hidden = true;
+  document.documentElement.classList.remove('is-night');
+  themeMetas.forEach(m => { m.content = m.dataset.orig; });
+}
+function scheduleNight(delay = 30e3) {
+  clearTimeout(nightIdle);
+  if (state.alarm?.on) nightIdle = setTimeout(enterNight, delay);
+}
+night.addEventListener('click', () => { exitNight(); scheduleNight(); });
+for (const ev of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(ev, () => { if (night.hidden) scheduleNight(); }, { capture: true, passive: true });
+setInterval(nightTick, 5e3);
+
 function renderAlarm() {
   const on = state.alarm?.on;
+  if (on) scheduleNight(); else { clearTimeout(nightIdle); exitNight(); }
   $('#npAlarm').classList.toggle('on', !!on);
   $('#npAlarmLabel').textContent = on ? state.alarm.time : 'Alarm';
   const fav = $('#favAlarm');
